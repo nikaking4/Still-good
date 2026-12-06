@@ -1,44 +1,40 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { OcrRunner } from './ocr';
-import { matchReceipt } from './core/receipt';
-import { NAMES } from './data/catalog';
 import { colors, pressable, radius, shadow, space, type } from './theme';
 
-export default function ReceiptScreen({ image, onAdd, onClose }) {
-  const [progress, setProgress] = useState(0);
+export default function ReceiptScreen({ image, read, onAdd, onClose }) {
   const [items, setItems] = useState(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState('');
   const [text, setText] = useState('');
   const [showText, setShowText] = useState(false);
 
-  const onText = (read) => {
-    setText(read);
-    setItems(matchReceipt(read, NAMES).map((m) => ({ ...m, checked: true })));
-  };
-  const onError = (e) => {
-    console.warn('Receipt OCR failed', e);
-    setFailed(true);
-  };
+  useEffect(() => {
+    read(image)
+      .then((result) => {
+        setText(result.text);
+        setItems(result.items.map((m) => ({ ...m, checked: true })));
+      })
+      .catch((e) => setFailed(e.message));
+  }, [image]);
 
   const toggle = (i) => setItems((list) => list.map((it, j) => (j === i ? { ...it, checked: !it.checked } : it)));
   const chosen = items?.filter((it) => it.checked) ?? [];
 
   let body;
   if (failed) {
-    body = <Message title="Nepavyko nuskaityti čekio" text="Patikrinkite interneto ryšį (pirmą kartą atsisiunčiami kalbos duomenys) ir bandykite dar kartą." />;
+    body = <Message title="Nepavyko nuskaityti čekio" text={failed} />;
   } else if (!items) {
     body = (
       <View style={styles.top}>
         <ActivityIndicator size="large" color={colors.primary} />
-        <Text style={type.body}>Nuskaitoma… {Math.round(progress * 100)} %</Text>
-        <Text style={[type.small, styles.centerText]}>Pirmą kartą tai užtrunka ilgiau: atsisiunčiami lietuvių kalbos duomenys.</Text>
+        <Text style={type.body}>Nuskaitoma…</Text>
+        <Text style={[type.small, styles.centerText]}>Tai užtrunka kelias sekundes.</Text>
       </View>
     );
   } else if (showText) {
     body = (
       <ScrollView contentContainerStyle={styles.list}>
-        <Text style={type.small}>Taip OCR perskaitė nuotrauką:</Text>
+        <Text style={type.small}>Nuskaitytas čekio tekstas:</Text>
         <Text style={styles.raw} selectable>{text.trim() || '(tuščia)'}</Text>
       </ScrollView>
     );
@@ -47,7 +43,9 @@ export default function ReceiptScreen({ image, onAdd, onClose }) {
   } else {
     body = (
       <ScrollView contentContainerStyle={styles.list}>
-        <Text style={type.small}>Rasta {items.length}. Atžymėkite klaidingai atpažintus, trūkstamus pridėkite ranka.</Text>
+        <Text style={type.small}>
+          Rasta {items.length}. Atžymėkite klaidingai atpažintus, trūkstamus pridėkite ranka.
+        </Text>
         {items.map((it, i) => (
           <Pressable key={i} onPress={() => toggle(i)} style={pressable(styles.item)} accessibilityRole="checkbox"
             accessibilityState={{ checked: it.checked }}>
@@ -66,7 +64,6 @@ export default function ReceiptScreen({ image, onAdd, onClose }) {
 
   return (
     <View style={[StyleSheet.absoluteFill, styles.page]}>
-      {!items && !failed && <OcrRunner image={image} onProgress={setProgress} onText={onText} onError={onError} />}
       <Text style={styles.title} accessibilityRole="header">Čekio nuskaitymas</Text>
       <View style={styles.fill}>{body}</View>
       {items && (

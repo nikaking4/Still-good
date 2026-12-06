@@ -21,7 +21,7 @@ export const tones = {
 };
 
 export const space = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 };
-export const radius = { md: 16, lg: 24, pill: 999 };
+export const radius = { sm: 10, md: 16, lg: 24, pill: 999 };
 export const shadow = { boxShadow: '0 3px 12px rgba(122, 50, 16, 0.08)' };
 
 export const type = {

@@ -2,6 +2,8 @@ const DAY = 86400000;
 
 export const addDays = (date, n) => new Date(Date.parse(date) + n * DAY).toISOString().slice(0, 10);
 
+export const today = (d = new Date()) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
 export const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 export const isDate = (s) =>
@@ -14,7 +16,7 @@ export const ERRORS = {
 };
 
 export function createEntry(name, { qty = '', date = '' }, today, catalog) {
-  if (!catalog[name]) return { error: ERRORS.unknown };
+  if (!Object.hasOwn(catalog, name)) return { error: ERRORS.unknown };
   const qtyText = String(qty).trim();
   const amount = Number(qtyText.replace(',', '.'));
   if (qtyText && !(Number.isFinite(amount) && amount > 0)) return { error: ERRORS.qty };

@@ -18,6 +18,7 @@ test('quantity and date are optional; a decimal comma is accepted', () => {
 
 test('error: product not in the closed list', () => {
   expect(createEntry('kefyras', {}, TODAY, catalog)).toEqual({ error: ERRORS.unknown });
+  expect(createEntry('constructor', {}, TODAY, catalog)).toEqual({ error: ERRORS.unknown });
 });
 
 test('error: quantity must be a positive number', () => {

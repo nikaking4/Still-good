@@ -1,8 +1,14 @@
-import { addDays } from '../core/products';
+import { addDays } from '../core/products.js';
 
 export const HOUSEHOLDS = [
-  { id: 'dominyk', name: 'Dominyk', pin: '1111' },
-  { id: 'ferdinando', name: 'Ferdinando', pin: '2222' },
+  { id: 'dominyk', name: 'Dominyk namai' },
+  { id: 'ferdinando', name: 'Ferdinando namai' },
+];
+
+export const USERS = [
+  { username: 'dominyk', householdId: 'dominyk', role: 'owner' },
+  { username: 'jonas', householdId: 'dominyk', role: 'member' },
+  { username: 'ferdinando', householdId: 'ferdinando', role: 'owner' },
 ];
 
 const SAMPLES = {

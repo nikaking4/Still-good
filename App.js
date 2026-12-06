@@ -5,57 +5,34 @@ import { StatusBar } from 'expo-status-bar';
 import ProductsScreen from './src/ProductsScreen';
 import RecipesScreen from './src/RecipesScreen';
 import HistoryScreen from './src/HistoryScreen';
-import PinScreen from './src/PinScreen';
-import { consume, newId } from './src/core/products';
-import { CATALOG } from './src/data/catalog';
-import { HOUSEHOLDS } from './src/data/households';
-import { colors, pressable, radius, shadow, space, type } from './src/theme';
-import { openHousehold } from './src/storage';
-
-const localToday = () => {
-  const d = new Date();
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-};
+import LoginScreen from './src/LoginScreen';
+import { api } from './src/api';
+import { today } from './src/core/products';
+import { colors, pressable, radius, shadow, space, tones, type } from './src/theme';
 
 export default function App() {
-  const [household, setHousehold] = useState(HOUSEHOLDS[0].id);
-  const [unlocked, setUnlocked] = useState(null);
-  const choose = (id) => {
-    if (id === household) return;
-    setHousehold(id);
-    setUnlocked(null);
-  };
+  const [session, setSession] = useState(null);
+  const user = session?.user;
 
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.root}>
-        <View style={styles.header}>
-          <View style={styles.headerText}>
-            <Text style={styles.brand}>Still Good</Text>
-            <Text style={styles.greeting} accessibilityRole="header" numberOfLines={2}>
-              {unlocked ? `Labas, ${HOUSEHOLDS.find((h) => h.id === unlocked).name}!` : 'Kas naudojasi?'}
-            </Text>
-          </View>
-          {unlocked && (
-            <Pressable onPress={() => setUnlocked(null)} style={pressable(styles.lock)} accessibilityRole="button" hitSlop={8}>
-              <Text style={styles.lockText}>Užrakinti</Text>
-            </Pressable>
-          )}
-        </View>
-        <View style={styles.households} accessibilityRole="radiogroup" accessibilityLabel="Namų ūkis">
-          {HOUSEHOLDS.map((h) => (
-            <Pressable key={h.id} onPress={() => choose(h.id)} accessibilityRole="radio"
-              accessibilityState={{ checked: household === h.id }}
-              style={[styles.household, household === h.id && styles.householdActive]}>
-              <Text style={[styles.householdText, household === h.id && styles.householdTextActive]}>{h.name}</Text>
-            </Pressable>
-          ))}
-        </View>
-        {unlocked === household ? (
-          <Pantry key={household} householdId={household} />
+        {user ? (
+          <>
+            <View style={styles.header}>
+              <View style={styles.headerText}>
+                <Text style={styles.brand}>Still Good</Text>
+                <Text style={styles.greeting} accessibilityRole="header" numberOfLines={2}>Labas, {user.username}!</Text>
+                <Text style={type.small}>{user.household} · {user.role === 'owner' ? 'savininkas' : 'narys'}</Text>
+              </View>
+              <Pressable onPress={() => setSession(null)} style={pressable(styles.lock)} accessibilityRole="button" hitSlop={8}>
+                <Text style={styles.lockText}>Atsijungti</Text>
+              </Pressable>
+            </View>
+            <Pantry key={session.token} token={session.token} canEdit={user.role === 'owner'} onLogout={() => setSession(null)} />
+          </>
         ) : (
-          <PinScreen key={household} household={HOUSEHOLDS.find((h) => h.id === household)}
-            onUnlock={() => setUnlocked(household)} />
+          <LoginScreen onLogin={setSession} />
         )}
         <StatusBar style="auto" />
       </SafeAreaView>
@@ -63,58 +40,80 @@ export default function App() {
   );
 }
 
-function Pantry({ householdId }) {
+function Pantry({ token, canEdit, onLogout }) {
   const [products, setProducts] = useState([]);
-  const [loaded, setLoaded] = useState(false);
-  const [tab, setTab] = useState('products');
+  const [ranked, setRanked] = useState([]);
+  const [settings, setSettings] = useState({ maxMissing: 2 });
   const [history, setHistory] = useState([]);
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState('');
+  const [error, setError] = useState('');
+  const [tab, setTab] = useState('products');
   const [undo, setUndo] = useState(null);
-  const [store, setStore] = useState(null);
-  const [failed, setFailed] = useState(false);
-  const today = localToday();
+  const call = (path, options) => api(path, { ...options, token });
+
+  const refresh = async () => {
+    const [p, r, s, h] = await Promise.all([call('/products'), call('/recipes'), call('/settings'), call('/history')]);
+    setProducts(p);
+    setRanked(r);
+    setSettings(s);
+    setHistory(h);
+  };
 
   useEffect(() => {
-    openHousehold(householdId, today)
-      .then(async (opened) => {
-        const [saved, cooked] = await Promise.all([opened.loadProducts(), opened.loadHistory()]);
-        setProducts(saved);
-        setHistory(cooked);
-        setStore(opened);
-        setLoaded(true);
-      })
-      .catch((e) => {
-        console.warn('Opening household failed', e);
-        setFailed(true);
-      });
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- state is set after the requests finish, not synchronously
+    refresh()
+      .then(() => setLoaded(true))
+      .catch((e) => (e.status === 401 ? onLogout() : setFailed(e.message)));
   }, []);
 
   useEffect(() => {
-    if (loaded) store.saveProducts(products).catch(() => {});
-  }, [products, loaded]);
+    if (loaded && tab === 'recipes') call('/recipes').then(setRanked).catch((e) => setError(e.message));
+  }, [loaded, tab, products, settings]);
 
-  const update = (next) => {
-    setUndo(null);
-    setProducts(next);
+  const run = async (task) => {
+    setError('');
+    try {
+      await task();
+      return true;
+    } catch (e) {
+      if (e.status === 401) onLogout();
+      setError(e.message);
+      if (e.status === 404 || e.status === 409) await refresh().catch(() => {});
+      return false;
+    }
   };
-  const cook = (recipe) => {
-    const entry = { id: newId(), recipe: recipe.name, date: today };
-    setUndo({ products, entry });
-    setProducts(consume(products, recipe, today, CATALOG));
+
+  const add = (items) => run(async () => {
+    const created = await call('/products', { method: 'POST', body: items });
+    setUndo(null);
+    setProducts((list) => [...list, ...created]);
+  });
+  const remove = (id) => run(async () => {
+    await call(`/products/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    setUndo(null);
+    setProducts((list) => list.filter((p) => p.id !== id));
+  });
+  const cook = (recipe) => run(async () => {
+    const entry = await call('/cooked', { method: 'POST', body: { recipe: recipe.name } });
+    setUndo(entry);
     setHistory((h) => [entry, ...h]);
-    store.addCooked(entry).catch(() => {});
-  };
-  const undoCook = () => {
-    setProducts(undo.products);
-    setHistory((h) => h.filter((e) => e.id !== undo.entry.id));
-    store.removeCooked(undo.entry.id).catch(() => {});
+    setProducts(await call('/products'));
+  });
+  const undoCook = () => run(async () => {
+    await call(`/cooked/${undo.id}`, { method: 'DELETE' });
+    setHistory((h) => h.filter((e) => e.id !== undo.id));
     setUndo(null);
-  };
+    setProducts(await call('/products'));
+  });
+  const changeSettings = (next) => run(async () => setSettings(await call('/settings', { method: 'PUT', body: next })));
+  const readReceipt = (image) => call('/receipts', { method: 'POST', body: { image } });
 
   if (failed) {
     return (
       <View style={styles.message}>
-        <Text style={styles.messageTitle}>Nepavyko atverti duomenų</Text>
-        <Text style={type.body}>Uždarykite ir vėl atverkite programą. Naršyklėje galite išvalyti svetainės duomenis.</Text>
+        <Text style={styles.messageTitle}>Nepavyko gauti duomenų</Text>
+        <Text style={type.body}>{failed}</Text>
       </View>
     );
   }
@@ -129,18 +128,24 @@ function Pantry({ householdId }) {
           </Pressable>
         ))}
       </View>
+      {!!error && (
+        <Pressable onPress={() => setError('')} style={styles.banner} accessibilityRole="alert" accessibilityLiveRegion="assertive">
+          <Text style={styles.bannerText}>{error}</Text>
+          <Text style={styles.bannerClose}>✕</Text>
+        </Pressable>
+      )}
       {tab === 'products' ? (
-        <ProductsScreen products={products} onChange={update} today={today} />
+        <ProductsScreen products={products} onAdd={add} onRemove={remove} readReceipt={readReceipt} today={today()} />
       ) : tab === 'recipes' ? (
-        <RecipesScreen products={products} today={today} onCook={cook} onAddProducts={() => setTab('products')} />
+        <RecipesScreen ranked={ranked} settings={settings} canEdit={canEdit} onChangeSettings={changeSettings} onCook={cook}
+          onAddProducts={() => setTab('products')} />
       ) : (
         <HistoryScreen history={history} />
       )}
       {undo && (
         <View style={styles.undo}>
-          <Text style={styles.undoText}>Pagaminta: {undo.entry.recipe}</Text>
-          <Pressable onPress={undoCook} accessibilityRole="button"
-            style={pressable()} hitSlop={8}>
+          <Text style={styles.undoText}>Pagaminta: {undo.recipe}</Text>
+          <Pressable onPress={undoCook} accessibilityRole="button" style={pressable()} hitSlop={8}>
             <Text style={styles.undoButton}>Atšaukti</Text>
           </Pressable>
         </View>
@@ -152,18 +157,12 @@ function Pantry({ householdId }) {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.lg,
-    paddingTop: space.lg, paddingBottom: space.sm },
+    paddingTop: space.lg, paddingBottom: space.md },
   headerText: { flex: 1 },
   brand: { ...type.label, color: colors.primary },
   greeting: { ...type.title, marginTop: 2 },
   lock: { paddingVertical: 6, paddingHorizontal: space.md, borderRadius: radius.pill, backgroundColor: colors.primarySoft },
   lockText: { color: colors.primaryDark, fontWeight: '600', fontSize: 14 },
-  households: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginHorizontal: space.lg, marginBottom: space.md },
-  household: { paddingVertical: 6, paddingHorizontal: space.md, borderRadius: radius.pill, borderWidth: 1,
-    borderColor: colors.border },
-  householdActive: { backgroundColor: colors.primary, borderColor: colors.primary },
-  householdText: { fontSize: 14, fontWeight: '600', color: colors.muted },
-  householdTextActive: { color: colors.onPrimary },
   message: { flex: 1, padding: space.xl, justifyContent: 'center', gap: space.md },
   messageTitle: { ...type.title, fontSize: 24 },
   tabs: { flexDirection: 'row', marginHorizontal: space.lg, marginBottom: space.sm, padding: space.xs,
@@ -172,6 +171,10 @@ const styles = StyleSheet.create({
   tabActive: { backgroundColor: colors.primary, ...shadow },
   tabText: { fontSize: 15, fontWeight: '600', color: colors.muted },
   tabTextActive: { color: colors.onPrimary },
+  banner: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginHorizontal: space.lg, marginBottom: space.sm,
+    padding: space.md, borderRadius: radius.md, backgroundColor: tones.danger.bg },
+  bannerText: { flex: 1, color: tones.danger.fg, fontSize: 14, fontWeight: '600' },
+  bannerClose: { color: tones.danger.fg, fontSize: 14 },
   undo: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', margin: space.lg,
     paddingVertical: space.md, paddingHorizontal: space.lg, borderRadius: radius.md, backgroundColor: colors.inverse, ...shadow },
   undoText: { color: colors.onInverse, flexShrink: 1, fontSize: 15 },

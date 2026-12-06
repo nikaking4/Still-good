@@ -2,17 +2,6 @@ import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { colors, radius, shadow, space, type } from './theme';
 
 export default function HistoryScreen({ history }) {
-  if (!history.length) {
-    return (
-      <View style={styles.empty}>
-        <Text style={styles.emptyTitle}>Dar nieko nepagaminote</Text>
-        <Text style={[type.body, styles.emptyText]}>
-          Recepto puslapyje paspaudus „Pagaminau“, receptas atsiras čia.
-        </Text>
-      </View>
-    );
-  }
-
   const times = {};
   for (const e of history) times[e.recipe] = (times[e.recipe] ?? 0) + 1;
 
@@ -22,6 +11,12 @@ export default function HistoryScreen({ history }) {
       keyExtractor={(e) => e.id}
       contentContainerStyle={styles.list}
       ListHeaderComponent={<Text style={styles.heading}>Pagaminti receptai ({history.length})</Text>}
+      ListEmptyComponent={
+        <View style={styles.empty}>
+          <Text style={styles.emptyTitle}>Dar nieko nepagaminote</Text>
+          <Text style={type.small}>Receptų skiltyje paspauskite „Pagaminau“ – receptas atsiras čia.</Text>
+        </View>
+      }
       renderItem={({ item }) => (
         <View style={styles.item}>
           <View style={styles.itemText}>
@@ -42,7 +37,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.md, paddingVertical: space.md, paddingHorizontal: space.lg, ...shadow },
   itemText: { flex: 1, gap: 2 },
   itemName: { ...type.body, fontWeight: '600' },
-  empty: { flex: 1, padding: space.xl, justifyContent: 'center', gap: space.md },
-  emptyTitle: { ...type.title, fontSize: 24 },
-  emptyText: { color: colors.muted },
+  empty: { gap: space.xs, padding: space.lg, borderRadius: radius.md, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border },
+  emptyTitle: { ...type.body, fontWeight: '600' },
 });

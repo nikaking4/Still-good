@@ -142,3 +142,10 @@ test('data: 50 recipes with unique names (design doc section 7)', () => {
   expect(RECIPES).toHaveLength(50);
   expect(new Set(RECIPES.map((r) => r.name)).size).toBe(50);
 });
+
+test('household setting maxMissing: 0 keeps only recipes that can be made fully', () => {
+  const products = [item('kiaušiniai', '2026-10-07'), item('sūris', '2026-10-09')];
+  const recipes = [recipe('Omletas', [['kiaušiniai'], ['sūris']]), recipe('Blynai', [['kiaušiniai'], ['pienas'], ['miltai']])];
+  expect(view(rank(products, recipes, TODAY, catalog)).map((r) => r[0])).toEqual(['Omletas', 'Blynai']);
+  expect(view(rank(products, recipes, TODAY, catalog, { maxMissing: 0 })).map((r) => r[0])).toEqual(['Omletas']);
+});

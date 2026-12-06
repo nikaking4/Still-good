@@ -1,8 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, BackHandler, Dimensions, FlatList, Image, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { rank } from './core/rank';
 import { CATALOG } from './data/catalog';
-import { RECIPES } from './data/recipes';
+import { PHOTOS } from './data/photos';
 import { colors, pressable, radius, shadow, space, tones, type } from './theme';
 
 const SWIPE = 110;
@@ -18,32 +17,46 @@ const MARKS = {
   optional: { mark: '·', color: colors.muted },
 };
 
-export default function RecipesScreen({ products, today, onCook, onAddProducts }) {
-  const ranked = useMemo(() => rank(products, RECIPES, today, CATALOG), [products, today]);
+const LIMITS = [
+  { value: 0, label: 'Turiu viską', text: 'Rodomi tik receptai, kuriems turite visus produktus.' },
+  { value: 1, label: 'Trūksta iki 1', text: 'Rodomi ir receptai, kuriems trūksta vieno produkto.' },
+  { value: 2, label: 'Trūksta iki 2', text: 'Rodomi ir receptai, kuriems trūksta iki dviejų produktų.' },
+];
+
+export default function RecipesScreen({ ranked, settings, canEdit, onChangeSettings, onCook, onAddProducts }) {
   const [asList, setAsList] = useState(false);
   const [openName, setOpenName] = useState(null);
   const open = ranked.find((r) => r.recipe.name === openName);
   const close = useCallback(() => setOpenName(null), []);
+  const current = LIMITS.find((l) => l.value === settings.maxMissing) ?? LIMITS[2];
+  const limit = (action) => (
+    <Limit value={current.value} canEdit={canEdit} onChange={(maxMissing) => onChangeSettings({ maxMissing })} action={action} />
+  );
 
   if (!ranked.length) {
     return (
-      <View style={styles.empty}>
-        <Text style={styles.emptyTitle}>Receptų nerasta</Text>
-        <Text style={[type.body, styles.emptyText]}>
-          Iš turimų produktų nepavyko rasti recepto, kuriam trūktų ne daugiau kaip 2 produktų.
-        </Text>
-        <Pressable style={pressable(styles.button, styles.emptyButton)} onPress={onAddProducts} accessibilityRole="button">
-          <Text style={styles.buttonText}>Pridėti produktų</Text>
-        </Pressable>
+      <View style={styles.root}>
+        {limit()}
+        <View style={styles.empty}>
+          <Text style={styles.emptyTitle}>Receptų nerasta</Text>
+          <Text style={[type.body, styles.emptyText]}>
+            Pagal pasirinkimą „{current.label}“ receptų nėra. Pridėkite produktų arba pasirinkite kitą variantą viršuje.
+          </Text>
+          <Pressable style={pressable(styles.button, styles.emptyButton)} onPress={onAddProducts} accessibilityRole="button">
+            <Text style={styles.buttonText}>Pridėti produktų</Text>
+          </Pressable>
+        </View>
       </View>
     );
   }
 
   return (
     <View style={styles.root}>
-      <Pressable onPress={() => setAsList(!asList)} style={pressable(styles.toggle)} accessibilityRole="button">
-        <Text style={styles.toggleText}>{asList ? 'Rodyti korteles' : 'Rodyti sąrašą'}</Text>
-      </Pressable>
+      {limit(
+        <Pressable onPress={() => setAsList(!asList)} style={pressable(styles.toggle)} accessibilityRole="button" hitSlop={6}>
+          <Text style={styles.toggleText}>{asList ? 'Rodyti korteles' : 'Rodyti sąrašą'}</Text>
+        </Pressable>,
+      )}
       {asList ? (
         <FlatList
           data={ranked}
@@ -54,9 +67,31 @@ export default function RecipesScreen({ products, today, onCook, onAddProducts }
           )}
         />
       ) : (
-        <Deck ranked={ranked} onOpen={setOpenName} />
+        <Deck key={ranked.map((r) => r.recipe.name).join()} ranked={ranked} onOpen={setOpenName} />
       )}
       {open && <RecipePage result={open} onClose={close} onCook={(recipe) => { close(); onCook(recipe); }} />}
+    </View>
+  );
+}
+
+function Limit({ value, canEdit, onChange, action }) {
+  return (
+    <View style={styles.limit}>
+      <View style={styles.limitHead}>
+        <Text style={type.label}>Rodyti receptus</Text>
+        {action}
+      </View>
+      <View style={styles.segments} accessibilityRole="radiogroup" accessibilityLabel="Kokius receptus rodyti">
+        {LIMITS.map((l) => (
+          <Pressable key={l.value} onPress={() => l.value !== value && onChange(l.value)} accessibilityRole="radio"
+            accessibilityState={{ checked: l.value === value }} style={pressable(styles.segment, l.value === value && styles.segmentActive)}>
+            <Text style={[styles.segmentText, l.value === value && styles.segmentTextActive]} numberOfLines={1}>{l.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Text style={type.small}>
+        {LIMITS.find((l) => l.value === value).text} {canEdit ? 'Galioja visam namų ūkiui.' : 'Pakeisti gali tik namų ūkio savininkas.'}
+      </Text>
     </View>
   );
 }
@@ -64,8 +99,8 @@ export default function RecipesScreen({ products, today, onCook, onAddProducts }
 function Deck({ ranked, onOpen }) {
   const [index, setIndex] = useState(0);
   const x = useRef(new Animated.Value(0)).current;
-  useEffect(() => setIndex(0), [ranked]);
   useLayoutEffect(() => x.setValue(0), [index, x]);
+  // The PanResponder below is created once, so it reaches the current card through this ref.
   const openCurrent = useRef();
   openCurrent.current = () => onOpen(ranked[index].recipe.name);
 
@@ -134,7 +169,7 @@ function Card({ result, position, onOpen, fill }) {
   return (
     <View style={[styles.card, fill && styles.fill]}>
       <View style={fill ? styles.photoTall : styles.photo}>
-        {recipe.image && <Image source={recipe.image} style={styles.photoImg} alt={recipe.name} />}
+        {PHOTOS[recipe.name] && <Image source={PHOTOS[recipe.name]} style={styles.photoImg} alt={recipe.name} />}
         <View style={styles.chips}>
           <Text style={styles.chip}>{recipe.minutes} min.</Text>
           <Text style={styles.chip}>Skubumas {score}</Text>
@@ -208,7 +243,7 @@ function RecipePage({ result, onClose, onCook }) {
     <View style={[StyleSheet.absoluteFill, styles.page]}>
       <ScrollView contentContainerStyle={styles.pageContent}>
         <View style={styles.pagePhoto}>
-          {recipe.image && <Image source={recipe.image} style={styles.photoImg} alt={recipe.name} />}
+          {PHOTOS[recipe.name] && <Image source={PHOTOS[recipe.name]} style={styles.photoImg} alt={recipe.name} />}
           <View style={styles.chips}>
             <Pressable onPress={onClose} style={pressable()} accessibilityRole="button" accessibilityLabel="Atgal" hitSlop={8}>
               <Text style={styles.chip}>‹ Atgal</Text>
@@ -241,8 +276,14 @@ function RecipePage({ result, onClose, onCook }) {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  toggle: { alignSelf: 'flex-end', marginRight: space.lg, marginTop: space.xs, paddingVertical: 6, paddingHorizontal: space.md,
-    borderRadius: radius.pill, backgroundColor: colors.primarySoft },
+  limit: { gap: space.sm, marginHorizontal: space.lg, marginTop: space.xs },
+  limitHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  segments: { flexDirection: 'row', padding: space.xs, gap: space.xs, borderRadius: radius.pill, backgroundColor: colors.track },
+  segment: { flex: 1, paddingVertical: space.sm, paddingHorizontal: space.xs, borderRadius: radius.pill, alignItems: 'center' },
+  segmentActive: { backgroundColor: colors.surface, ...shadow },
+  segmentText: { fontSize: 14, fontWeight: '600', color: colors.muted },
+  segmentTextActive: { color: colors.primaryDark },
+  toggle: { paddingVertical: 6, paddingHorizontal: space.md, borderRadius: radius.pill, backgroundColor: colors.primarySoft },
   toggleText: { color: colors.primaryDark, fontWeight: '600', fontSize: 14 },
   list: { padding: space.lg, gap: space.md },
   deck: { flex: 1, margin: space.lg, marginBottom: space.sm },

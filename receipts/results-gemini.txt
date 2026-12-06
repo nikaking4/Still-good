@@ -1,0 +1,14 @@
+01.jpg: Gemini 4/4 | rules 4/4 (wrong: malta mėsa)
+02.jpg: Gemini 4/4 | rules 4/4
+03.jpg: Gemini 4/4 | rules 4/4
+04.jpg: Gemini 4/5 | rules 5/5
+05.jpg: Gemini 4/4 | rules 3/4 (wrong: obuoliai)
+06.jpg: Gemini 4/4 | rules 4/4
+07.jpg: Gemini 4/4 | rules 3/4
+08.jpg: Gemini 4/4 | rules 4/4
+09.jpg: Gemini 5/5 | rules 5/5
+10.jpg: Gemini 5/5 | rules 5/5 (wrong: miltai)
+
+Gemini: 42/43 = 98 %, wrongly found 0 (target 70 %): PASSED
+Rules on the same Gemini OCR text: 41/43 = 95 %, wrongly found 3
+Answer items rejected by the check: 0; unusable answers (rules used instead): 0

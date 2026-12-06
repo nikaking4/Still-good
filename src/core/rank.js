@@ -1,8 +1,8 @@
-import { daysLeft } from './products';
+import { daysLeft } from './products.js';
 
 export const points = (days) => (days <= 1 ? 3 : days <= 3 ? 2 : days <= 7 ? 1 : 0);
 
-export function rank(products, recipes, today, catalog) {
+export function rank(products, recipes, today, catalog, { maxMissing = 2 } = {}) {
   const stock = {};
   for (const p of products) {
     const s = (stock[p.name] ??= { valid: false, expired: false, qty: 0, days: Infinity });
@@ -32,7 +32,7 @@ export function rank(products, recipes, today, catalog) {
       used++;
       if (s.qty != null && s.qty < qty) missing.push({ name, reason: 'short', short: qty - s.qty });
     }
-    if (used === 0 || missing.length > 2) continue;
+    if (used === 0 || missing.length > maxMissing) continue;
     results.push({ recipe, score, used, missing, canMake: missing.length === 0 });
   }
 
